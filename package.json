@@ -2,13 +2,13 @@
   "name": "belgian-utils",
   "version": "0.7.1",
   "description": "Open source JavaScript utilities for Belgian business formats, local file privacy, PDF processing and Belgian calculations.",
-  "homepage": "https://github.com/mhatipog/belgian-utils#readme",
+  "homepage": "https://github.com/vecture-be/belgian-utils#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/mhatipog/belgian-utils.git"
+    "url": "git+https://github.com/vecture-be/belgian-utils.git"
   },
   "bugs": {
-    "url": "https://github.com/mhatipog/belgian-utils/issues"
+    "url": "https://github.com/vecture-be/belgian-utils/issues"
   },
   "type": "module",
   "exports": {
