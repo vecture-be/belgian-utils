@@ -1,8 +1,12 @@
 name: Release to npm
 
-# Manual only. Preserve this filename and the npm environment in the trusted publisher.
+# Manual by default; a single explicitly authorized migration release is bound to the exact predecessor and merge title.
+# Preserve this filename and the npm environment in the trusted publisher.
 # Dry runs never request an OIDC token or publish a version.
 on:
+  push:
+    branches: [main]
+    paths: ['package.json']
   workflow_dispatch:
     inputs:
       version:
@@ -90,8 +94,8 @@ jobs:
           }
           JS
   publish:
-    if: ${{ inputs.mode == 'publish' && github.ref == 'refs/heads/main' && github.repository == 'vecture-be/belgian-utils' }}
-    runs-on: ubuntu-latest
+    if: ${{ (inputs.mode == 'publish' || (github.event_name == 'push' && github.event.before == 'fc59ba739ac8a364e69ed3d0dc5b3869859bb92b' && startsWith(github.event.head_commit.message, 'release: belgian-utils 0.7.2 Vecture OIDC'))) && github.ref == 'refs/heads/main' && github.repository == 'vecture-be/belgian-utils' }}
+    runs-on: ubuntu-latest # runner-exempt: npm trusted publishing requires a supported cloud runner
     timeout-minutes: 10
     environment: npm
     permissions:
@@ -107,12 +111,12 @@ jobs:
           registry-url: 'https://registry.npmjs.org'
       - name: Validate release identity
         env:
-          REQUESTED: "${{ inputs.version }}"
+          REQUESTED: "${{ github.event_name == 'push' && '0.7.2' || inputs.version }}"
         run: |
           node -e 'const p=require("./package.json"); if(p.name!=="belgian-utils" || p.version!==process.env.REQUESTED || p.repository.url!=="git+https://github.com/vecture-be/belgian-utils.git") process.exit(1)'
       - name: Version is not on npm yet (fail closed if registry is unavailable)
         env:
-          REQUESTED: "${{ inputs.version }}"
+          REQUESTED: "${{ github.event_name == 'push' && '0.7.2' || inputs.version }}"
         run: |
           npm view belgian-utils versions --json > "$RUNNER_TEMP/npm-versions.json"
           node -e 'const v=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if(!Array.isArray(v)||v.length===0||v.includes(process.env.REQUESTED)) process.exit(1)' "$RUNNER_TEMP/npm-versions.json"
@@ -123,4 +127,6 @@ jobs:
         run: |
           npm install -g npm@11
           node -e 'const [a,b,c]=require("child_process").execFileSync("npm",["--version"],{encoding:"utf8"}).trim().split(".").map(Number); if(a<11 || (a===11 && (b<5 || (b===5 && c<1)))) process.exit(1)'
+      - name: Verify publish contents without publication
+        run: npm publish --dry-run --ignore-scripts --access public
       - run: npm publish --access public
