@@ -1,12 +1,39 @@
 # Releasing
 
-The package is published to npm from GitHub Actions with npm trusted publishing (OIDC): no npm token lives in this repository.
+The public npm package remains `belgian-utils`. GitHub Actions uses npm trusted publishing (OIDC); no long-lived npm publish token should be stored in this repository.
 
-1. Bump `version` in `package.json` on a branch, merge it after the **Test** workflow passes (it includes `npm run test:pack`, which installs the packed tarball into an empty project).
-2. Run **Release to npm** (`release-npm.yml`) from `main` with the same version. It refuses a version that is already on npm, runs the full suite and the pack test, then publishes.
+## Verification and release
 
-First release only: npm can attach a trusted publisher only to a package that exists. The owner publishes the first version once by hand (`npm test && npm run test:pack && npm publish --access public`, with 2FA), then adds the trusted publisher on npmjs.com → package → Settings: repository `vecture-be/belgian-utils`, workflow `release-npm.yml`, environment `npm`. After that, set publishing access to require 2FA and disallow tokens.
+1. Run **Release to npm** (`release-npm.yml`) with the current package.json version and select **dry-run**. This runs the full tests, clean tarball installation and npm publish dry run, without granting OIDC or publishing a version.
+2. For a legitimate new release only, bump package.json and package-lock.json on a branch and merge after CI passes.
+3. Dispatch **Release to npm** from `main` with that exact new version and explicitly select **publish**. The workflow rejects existing versions, aborts if the registry cannot be queried, uses the committed lockfile, and publishes with OIDC and automatic provenance. It never uses an npm token.
+
+The dry run verifies contents but does not establish npm authentication. To verify the actual trust relationship without a release, dispatch the same workflow from `main` with `mode=verify-auth` and the current version. It exchanges a GitHub OIDC identity against npm’s documented package-specific endpoint, checks HTTP 201 and a nonempty OIDC credential, then discards the credential without printing or persisting it. No package is published. Do not publish a test version just to verify the transfer.
+
+## npm Trusted Publisher
+
+Open https://www.npmjs.com/package/belgian-utils/access (or package Settings → Trusted publishing) using an authorized npm maintainer account. Add the following exact GitHub Actions identity if absent:
+
+| Field | Value |
+|---|---|
+| Organization/user | `vecture-be` |
+| Repository | `belgian-utils` |
+| Workflow filename | `release-npm.yml` |
+| Environment | `npm` |
+| Permission | Allow npm publish |
+
+Existing connections cannot be edited in place; add the replacement before retiring the old `mhatipog/belgian-utils` connection. Check the configured identities with `npm trust list belgian-utils` using a supported npm CLI and authenticated maintainer session. Verify the GitHub npm environment is restricted to main and configure appropriate approval if available. Use a standard GitHub-hosted runner; self-hosted runners do not support npm trusted publishing. After successful authentication-only verification and confirmation that the replacement has direct-publish permission, remove the obsolete trust. Revoke any legacy publish token only after confirming it is no longer needed elsewhere; restrict token-based publishing. Verify signed provenance on the next legitimate release. Do not add a new long-lived token.
+
+## Package compatibility
+
+Existing consumers keep `npm install belgian-utils`. Moving GitHub ownership does not rename npm packages, transfer their npm maintainers, or mutate already-published tarballs. Do not create `@vecture/belgian-utils` simply to match the GitHub org. Use a verified company-owned scope for future packages only if useful. Keep the upstream JSVAT-Next fork reference and pinned licence intact.
 
 What ships: `src/`, `README.md`, `LICENSE` (including the JSVAT-Next licence under `src/vendor/`). Tests, samples and CI files stay out; `npm run test:pack` fails if that changes.
 
-After an organization transfer, update the existing npm trusted publisher to the new GitHub organization and repository before the next release. The package name and existing published versions are unchanged; do not republish an existing version.
+## Migration handover — 2026-12-11
+
+- GitHub repository ID 1391052316 is now under `vecture-be/belgian-utils`; repository, homepage and bugs metadata on main are already canonical. Current manifest and lockfile version: 0.7.1.
+- Historical publication: https://github.com/vecture-be/belgian-utils/actions/runs/44050243273 — 2026-11-17, full tests and package smoke passed, 47 files, 121.0 kB, signed provenance at https://search.sigstore.dev/?logIndex=3944621767. The release commit 3460e566124c64f95e2cea7ace4c927cd39eea1a still used the personal repository URL. This is not post-transfer authentication evidence.
+- Post-transfer minimal CI: https://github.com/vecture-be/belgian-utils/actions/runs/47884087688 — 2026-12-07, critical tests and consumer tarball install passed; full suite skipped by design.
+- Changes on chore/npm-organization-migration: dry-run default; authentication-only verification on canonical main; publish requires explicit selection and canonical main; fail-closed registry check; lockfile install; preserve workflow filename and environment.
+- Open gates: current npm maintainers, full account package inventory, scope ownership and trust records require authenticated npm access. Registry was inaccessible from this execution environment. Organization Actions policy, environment protection and runner settings require administrator UI review. No package version was bumped, no release triggered, no existing trust or deployment removed. Validate branch CI and the manual dry run before merging/promoting; actual new-identity authentication remains pending until the manual verify-auth dispatch succeeds; provenance remains pending until the next legitimate release.
