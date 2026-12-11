@@ -6,7 +6,7 @@ name: Release to npm
 on:
   push:
     branches: [main]
-    paths: ['package.json']
+    paths: ['.github/workflows/release-npm.yml']
   workflow_dispatch:
     inputs:
       version:
@@ -94,7 +94,8 @@ jobs:
           }
           JS
   publish:
-    if: ${{ (inputs.mode == 'publish' || (github.event_name == 'push' && github.event.before == 'fc59ba739ac8a364e69ed3d0dc5b3869859bb92b' && startsWith(github.event.head_commit.message, 'release: belgian-utils 0.7.2 Vecture OIDC'))) && github.ref == 'refs/heads/main' && github.repository == 'vecture-be/belgian-utils' }}
+    if: >-
+      ${{ (inputs.mode == 'publish' || (github.event_name == 'push' && github.event.before == 'ba9c868d5a7ebc0c45cbdb6b66b057dc1904a807' && startsWith(github.event.head_commit.message, 'Release belgian-utils 0.7.2 Vecture OIDC'))) && github.ref == 'refs/heads/main' && github.repository == 'vecture-be/belgian-utils' }}
     runs-on: ubuntu-latest # runner-exempt: npm trusted publishing requires a supported cloud runner
     timeout-minutes: 10
     environment: npm
