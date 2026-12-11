@@ -1,12 +1,8 @@
 name: Release to npm
 
-# Manual by default; a single explicitly authorized migration release is bound to the exact predecessor and merge title.
-# Preserve this filename and the npm environment in the trusted publisher.
+# Manual only. Preserve this filename and the npm environment in the trusted publisher.
 # Dry runs never request an OIDC token or publish a version.
 on:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/release-npm.yml']
   workflow_dispatch:
     inputs:
       version:
@@ -94,8 +90,7 @@ jobs:
           }
           JS
   publish:
-    if: >-
-      ${{ (inputs.mode == 'publish' || (github.event_name == 'push' && github.event.before == 'ba9c868d5a7ebc0c45cbdb6b66b057dc1904a807' && startsWith(github.event.head_commit.message, 'Release belgian-utils 0.7.2 Vecture OIDC'))) && github.ref == 'refs/heads/main' && github.repository == 'vecture-be/belgian-utils' }}
+    if: ${{ inputs.mode == 'publish' && github.ref == 'refs/heads/main' && github.repository == 'vecture-be/belgian-utils' }}
     runs-on: ubuntu-latest # runner-exempt: npm trusted publishing requires a supported cloud runner
     timeout-minutes: 10
     environment: npm
@@ -112,12 +107,12 @@ jobs:
           registry-url: 'https://registry.npmjs.org'
       - name: Validate release identity
         env:
-          REQUESTED: "${{ github.event_name == 'push' && '0.7.2' || inputs.version }}"
+          REQUESTED: "${{ inputs.version }}"
         run: |
           node -e 'const p=require("./package.json"); if(p.name!=="belgian-utils" || p.version!==process.env.REQUESTED || p.repository.url!=="git+https://github.com/vecture-be/belgian-utils.git") process.exit(1)'
       - name: Version is not on npm yet (fail closed if registry is unavailable)
         env:
-          REQUESTED: "${{ github.event_name == 'push' && '0.7.2' || inputs.version }}"
+          REQUESTED: "${{ inputs.version }}"
         run: |
           npm view belgian-utils versions --json > "$RUNNER_TEMP/npm-versions.json"
           node -e 'const v=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); if(!Array.isArray(v)||v.length===0||v.includes(process.env.REQUESTED)) process.exit(1)' "$RUNNER_TEMP/npm-versions.json"
