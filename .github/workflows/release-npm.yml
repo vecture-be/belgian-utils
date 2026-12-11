@@ -8,10 +8,12 @@ on:
       version:
         description: 'Version to verify; must equal package.json'
         required: true
-      publish:
-        description: 'Actually publish a NEW version from main (unchecked = dry run)'
-        type: boolean
-        default: false
+      mode:
+        description: 'Verification or release operation'
+        type: choice
+        options: [dry-run, verify-auth, publish]
+        default: dry-run
+        required: true
 
 permissions:
   contents: read
@@ -22,8 +24,8 @@ concurrency:
 
 jobs:
   dry-run:
-    if: ${{ !inputs.publish }}
-    runs-on: ubuntu-latest
+    if: ${{ inputs.mode == 'dry-run' }}
+    runs-on: ubuntu-latest # standard public GitHub-hosted runner; no paid compute
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -43,8 +45,52 @@ jobs:
       - run: npm run test:pack
       - name: Inspect publish contents without credentials or publication
         run: npm publish --dry-run --ignore-scripts --access public
+  verify-auth:
+    # Same repository, workflow filename and environment as the actual publisher.
+    if: ${{ inputs.mode == 'verify-auth' && github.ref == 'refs/heads/main' && github.repository == 'vecture-be/belgian-utils' }}
+    runs-on: ubuntu-latest # runner-exempt: npm trusted publishing requires a supported cloud runner
+    timeout-minutes: 3
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Exchange GitHub OIDC identity with npm without publishing
+        # No checkout, dependencies, token output, artifact or registry write beyond token exchange.
+        run: |
+          node --input-type=module <<'JS'
+          try {
+            const url = new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
+            if (url.protocol !== 'https:') throw new Error('Invalid OIDC issuer URL');
+            url.searchParams.set('audience', 'npm:registry.npmjs.org');
+            const identity = await fetch(url, {
+              headers: {Accept: 'application/json', Authorization: 'Bearer ' + process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN},
+              redirect: 'error', signal: AbortSignal.timeout(15000)
+            });
+            if (!identity.ok) throw new Error('GitHub OIDC request rejected: HTTP ' + identity.status);
+            const {value} = await identity.json();
+            if (typeof value !== 'string' || !value) throw new Error('GitHub OIDC response missing token');
+            const response = await fetch('https://registry.npmjs.org/-/npm/v1/oidc/token/exchange/package/belgian-utils', {
+              method: 'POST', headers: {Accept: 'application/json', Authorization: 'Bearer ' + value},
+              redirect: 'error', signal: AbortSignal.timeout(15000)
+            });
+            if (response.status !== 201) {
+              console.error('npm trusted publisher exchange rejected: HTTP ' + response.status);
+              process.exit(1);
+            }
+            const result = await response.json();
+            if (result.token_type !== 'oidc' || typeof result.token !== 'string' || !result.token) {
+              console.error('npm did not return the expected OIDC credential');
+              process.exit(1);
+            }
+            console.log('npm accepted the GitHub OIDC identity for belgian-utils. No version published.');
+          } catch {
+            console.error('OIDC verification failed (network, configuration or malformed response).');
+            process.exitCode = 1;
+          }
+          JS
   publish:
-    if: ${{ inputs.publish && github.ref == 'refs/heads/main' && github.repository == 'vecture-be/belgian-utils' }}
+    if: ${{ inputs.mode == 'publish' && github.ref == 'refs/heads/main' && github.repository == 'vecture-be/belgian-utils' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: npm
